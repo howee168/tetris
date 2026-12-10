@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TETRIS — Guideline Arcade Edition</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <!-- Top Mode & Settings Toolbar -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-logo">TETRIS</span>
+        <span class="brand-tag">Guideline SRS</span>
+      </div>
+
+      <nav class="mode-group" aria-label="Game Modes">
+        <button type="button" class="mode-btn active" data-mode="marathon">Marathon</button>
+        <button type="button" class="mode-btn" data-mode="sprint">40L Sprint</button>
+        <button type="button" class="mode-btn" data-mode="ultra">2m Ultra</button>
+      </nav>
+
+      <div class="toolbar-actions">
+        <label class="level-label" for="start-level-select">
+          Lv
+          <select id="start-level-select" class="level-select">
+            <option value="1" selected>1</option>
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="8">8</option>
+            <option value="10">10</option>
+            <option value="12">12</option>
+            <option value="15">15</option>
+          </select>
+        </label>
+        <button type="button" id="btn-ghost" class="tool-btn active">Ghost: ON</button>
+        <button type="button" id="btn-sfx" class="tool-btn active">SFX: ON</button>
+        <button type="button" id="btn-music" class="tool-btn">BGM: OFF</button>
+        <button type="button" id="btn-pause" class="tool-btn">Pause</button>
+        <button type="button" id="btn-restart" class="tool-btn primary-action">Restart</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Arcade Cabinet -->
+    <section class="arcade-stage">
+      <!-- Left Column: Hold & Stats -->
+      <aside class="side-column">
+        <div class="panel-card">
+          <div class="panel-title">Hold (C / Shift)</div>
+          <canvas id="hold-canvas"></canvas>
+        </div>
+
+        <div class="panel-card stats-card">
+          <div class="stat-row">
+            <span class="stat-label">Score</span>
+            <span id="stat-score" class="stat-value accent">0</span>
+          </div>
+          <div class="stat-row">
+            <span id="stat-best-label" class="stat-label">High Score</span>
+            <span id="stat-best" class="stat-value">0</span>
+          </div>
+          <div class="stat-grid-2">
+            <div class="stat-row">
+              <span class="stat-label">Lines</span>
+              <span id="stat-lines" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Level</span>
+              <span id="stat-level" class="stat-value">1</span>
+            </div>
+          </div>
+          <div class="stat-grid-2">
+            <div class="stat-row">
+              <span class="stat-label">Time</span>
+              <span id="stat-time" class="stat-value" style="font-size: 0.92rem;">00:00.00</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">PPS</span>
+              <span id="stat-pps" class="stat-value" style="font-size: 0.92rem;">0.00</span>
+            </div>
+          </div>
+          <div class="status-badges">
+            <div id="badge-b2b" class="badge badge-b2b">BACK-TO-BACK x1.5</div>
+            <div id="badge-combo" class="badge badge-combo">1 COMBO</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Playfield -->
+      <div class="board-frame">
+        <canvas id="board-canvas"></canvas>
+        <div id="board-overlay" class="board-overlay hidden">
+          <div id="overlay-title" class="overlay-title">PAUSED</div>
+          <div id="overlay-subtitle" class="overlay-subtitle">Press P or Esc to resume</div>
+          <button type="button" id="overlay-action-btn" class="overlay-btn">Resume Game</button>
+        </div>
+      </div>
+
+      <!-- Right Column: Next 5 Queue -->
+      <aside class="side-column">
+        <div class="panel-card">
+          <div class="panel-title">Next</div>
+          <canvas id="next-canvas"></canvas>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Keyboard Legend -->
+    <footer class="controls-bar">
+      <span class="key-hint"><kbd>←</kbd><kbd>→</kbd> Move</span>
+      <span class="key-hint"><kbd>↓</kbd> Soft Drop</span>
+      <span class="key-hint"><kbd>Space</kbd> Hard Drop</span>
+      <span class="key-hint"><kbd>↑</kbd> / <kbd>X</kbd> Rotate CW</span>
+      <span class="key-hint"><kbd>Z</kbd> / <kbd>Ctrl</kbd> Rotate CCW</span>
+      <span class="key-hint"><kbd>A</kbd> Rotate 180°</span>
+      <span class="key-hint"><kbd>C</kbd> / <kbd>Shift</kbd> Hold</span>
+      <span class="key-hint"><kbd>P</kbd> Pause</span>
+      <span class="key-hint"><kbd>R</kbd> Restart</span>
+    </footer>
+
+    <!-- Touch / Pointer Controls for Mobile & Mouse Play -->
+    <div class="touch-controls" aria-label="Touch Controls">
+      <button type="button" id="touch-hold" class="touch-btn">HOLD</button>
+      <button type="button" id="touch-rot-ccw" class="touch-btn">↺ CCW</button>
+      <button type="button" id="touch-rot-cw" class="touch-btn">↻ CW</button>
+      <button type="button" id="touch-down" class="touch-btn">↓ SOFT</button>
+      <button type="button" id="touch-left" class="touch-btn">← LEFT</button>
+      <button type="button" id="touch-right" class="touch-btn">RIGHT →</button>
+      <button type="button" id="touch-drop" class="touch-btn span-2">⤓ HARD DROP</button>
+    </div>
+  </main>
+
+  <script src="js/constants.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

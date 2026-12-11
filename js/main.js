@@ -114,7 +114,10 @@
           levelSelect.value = String(engine.startLevel);
           audio.setTempoForLevel(engine.level);
           if (engine.state === 'paused') {
-            showOverlay('PAUSED', 'Press P or Esc to resume', 'Resume Game');
+            const sub = snap.reason === 'auto-update'
+              ? 'Game updated! Press P or click Resume to continue'
+              : 'Press P or Esc to resume';
+            showOverlay(snap.reason === 'auto-update' ? 'UPDATED!' : 'PAUSED', sub, 'Resume Game');
           } else if (engine.state === 'playing') {
             renderer.addCallout('UPDATED!', '#7affff', renderer.boardHeight * 0.28, 1.05);
           }
@@ -135,13 +138,23 @@
         if (!res.ok) return;
         const data = await res.json();
         if (data && data.version && data.version !== C.APP_VERSION) {
+          if (engine.state === 'playing') {
+            engine.pause();
+          }
+          resetInputState();
+          showOverlay('UPDATING...', 'Game paused. Refreshing to latest version...', 'Refreshing');
           try {
             localStorage.setItem(
               RESUME_STATE_KEY,
-              JSON.stringify({ savedAt: Date.now(), engine: engine.exportState() })
+              JSON.stringify({
+                savedAt: Date.now(),
+                reason: 'auto-update',
+                engine: engine.exportState()
+              })
             );
           } catch (_) {}
-          window.location.reload();
+          setTimeout(() => window.location.reload(), 250);
+          return;
         }
       } catch (_) {
       } finally {

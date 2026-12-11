@@ -259,6 +259,7 @@
   const MAX_LOCK_MOVES = 15;
   const NEXT_QUEUE_SIZE = 5;
   const SCORE_MULTIPLIER = 2;
+  const APP_VERSION = '1.1.0';
 
   const MODES = {
     marathon: {
@@ -294,6 +295,7 @@
     MAX_LOCK_MOVES,
     NEXT_QUEUE_SIZE,
     SCORE_MULTIPLIER,
+    APP_VERSION,
     MODES,
     getGravityMs
   };

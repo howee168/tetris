@@ -573,6 +573,67 @@
         this.lockTimer = 0;
       }
     }
+
+    exportState() {
+      return {
+        mode: this.mode,
+        startLevel: this.startLevel,
+        board: this.board.map((row) => row.slice()),
+        state: this.state,
+        score: this.score,
+        lines: this.lines,
+        level: this.level,
+        piecesPlaced: this.piecesPlaced,
+        tetrises: this.tetrises,
+        tspins: this.tspins,
+        maxCombo: this.maxCombo,
+        combo: this.combo,
+        backToBack: this.backToBack,
+        holdPiece: this.holdPiece,
+        holdUsed: this.holdUsed,
+        nextQueue: this.nextQueue.slice(),
+        elapsedMs: this.elapsedMs,
+        gravityTimer: this.gravityTimer,
+        lockTimer: this.lockTimer,
+        lockMoves: this.lockMoves,
+        lowestY: this.lowestY,
+        active: this.active ? { ...this.active } : null,
+        lastAction: this.lastAction,
+        lastKickIndex: this.lastKickIndex
+      };
+    }
+
+    importState(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.board) || snapshot.board.length !== C.TOTAL_ROWS) {
+        return false;
+      }
+      this.mode = snapshot.mode || 'marathon';
+      this.startLevel = Math.max(1, Math.min(20, snapshot.startLevel || 1));
+      this.board = snapshot.board.map((row) => (Array.isArray(row) && row.length === C.COLS ? row.slice() : new Array(C.COLS).fill(null)));
+      this.state = snapshot.state || 'playing';
+      this.score = Number(snapshot.score) || 0;
+      this.lines = Number(snapshot.lines) || 0;
+      this.level = Math.max(1, Number(snapshot.level) || 1);
+      this.piecesPlaced = Number(snapshot.piecesPlaced) || 0;
+      this.tetrises = Number(snapshot.tetrises) || 0;
+      this.tspins = Number(snapshot.tspins) || 0;
+      this.maxCombo = Number(snapshot.maxCombo) || 0;
+      this.combo = typeof snapshot.combo === 'number' ? snapshot.combo : -1;
+      this.backToBack = Boolean(snapshot.backToBack);
+      this.holdPiece = snapshot.holdPiece || null;
+      this.holdUsed = Boolean(snapshot.holdUsed);
+      this.nextQueue = Array.isArray(snapshot.nextQueue) ? snapshot.nextQueue.slice() : [];
+      this.refillQueue();
+      this.elapsedMs = Number(snapshot.elapsedMs) || 0;
+      this.gravityTimer = Number(snapshot.gravityTimer) || 0;
+      this.lockTimer = Number(snapshot.lockTimer) || 0;
+      this.lockMoves = Number(snapshot.lockMoves) || 0;
+      this.lowestY = Number(snapshot.lowestY) || 0;
+      this.active = snapshot.active ? { ...snapshot.active } : null;
+      this.lastAction = snapshot.lastAction || null;
+      this.lastKickIndex = Number(snapshot.lastKickIndex) || 0;
+      return true;
+    }
   }
 
   return TetrisEngine;

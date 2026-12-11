@@ -7,6 +7,7 @@
   const TetrisRenderer = window.TetrisRenderer;
 
   const STORAGE_KEY = 'neon_guideline_tetris_v1';
+  const RESUME_STATE_KEY = 'neon_guideline_tetris_resume_v1';
 
   function loadStorage() {
     try {
@@ -98,6 +99,55 @@
       startLevel: 1,
       onEvent: (ev) => handleEngineEvent(ev)
     });
+
+    function restoreSeamlessState() {
+      try {
+        const raw = localStorage.getItem(RESUME_STATE_KEY);
+        if (!raw) return;
+        localStorage.removeItem(RESUME_STATE_KEY);
+        const snap = JSON.parse(raw);
+        if (!snap || !snap.engine || Date.now() - (snap.savedAt || 0) > 120000) return;
+        if (engine.importState(snap.engine)) {
+          modeBtns.forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-mode') === engine.mode);
+          });
+          levelSelect.value = String(engine.startLevel);
+          audio.setTempoForLevel(engine.level);
+          if (engine.state === 'paused') {
+            showOverlay('PAUSED', 'Press P or Esc to resume', 'Resume Game');
+          } else if (engine.state === 'playing') {
+            renderer.addCallout('UPDATED!', '#7affff', renderer.boardHeight * 0.28, 1.05);
+          }
+        }
+      } catch (_) {}
+    }
+
+    let updateCheckInFlight = false;
+    let lastUpdateCheckAt = 0;
+    async function checkForUpdates() {
+      if (updateCheckInFlight || window.location.protocol === 'file:') return;
+      const now = Date.now();
+      if (now - lastUpdateCheckAt < 5000) return;
+      lastUpdateCheckAt = now;
+      updateCheckInFlight = true;
+      try {
+        const res = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.version && data.version !== C.APP_VERSION) {
+          try {
+            localStorage.setItem(
+              RESUME_STATE_KEY,
+              JSON.stringify({ savedAt: Date.now(), engine: engine.exportState() })
+            );
+          } catch (_) {}
+          window.location.reload();
+        }
+      } catch (_) {
+      } finally {
+        updateCheckInFlight = false;
+      }
+    }
 
     function handleEngineEvent(ev) {
       switch (ev.type) {
@@ -528,7 +578,15 @@
       requestAnimationFrame(frame);
     }
 
+    restoreSeamlessState();
     updateHUD();
     requestAnimationFrame(frame);
+
+    setInterval(checkForUpdates, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdates();
+      }
+    });
   });
 })();

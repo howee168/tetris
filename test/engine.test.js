@@ -171,4 +171,35 @@ test('Soft drop and hard drop award 2x points (2/cell soft, 4/cell hard)', () =>
   assert.strictEqual(eng.score - beforeHard, dist * 4, 'Hard drop should award 4 points per cell');
 });
 
+test('exportState and importState preserve full game state across seamless reload', () => {
+  const eng = new TetrisEngine({ mode: 'sprint', startLevel: 3 });
+  eng.board[23][0] = 'I';
+  eng.board[23][1] = 'T';
+  eng.score = 1600;
+  eng.lines = 12;
+  eng.elapsedMs = 24500;
+  eng.holdPiece = 'O';
+  eng.holdUsed = true;
+  eng.backToBack = true;
+  eng.combo = 2;
+  eng.active = { type: 'L', rot: 2, x: 4, y: 11 };
+
+  const snapshot = JSON.parse(JSON.stringify(eng.exportState()));
+  const restored = new TetrisEngine();
+  assert.strictEqual(restored.importState(snapshot), true);
+
+  assert.strictEqual(restored.mode, 'sprint');
+  assert.strictEqual(restored.startLevel, 3);
+  assert.strictEqual(restored.score, 1600);
+  assert.strictEqual(restored.lines, 12);
+  assert.strictEqual(restored.elapsedMs, 24500);
+  assert.strictEqual(restored.holdPiece, 'O');
+  assert.strictEqual(restored.holdUsed, true);
+  assert.strictEqual(restored.backToBack, true);
+  assert.strictEqual(restored.combo, 2);
+  assert.deepStrictEqual(restored.active, { type: 'L', rot: 2, x: 4, y: 11 });
+  assert.strictEqual(restored.board[23][0], 'I');
+  assert.strictEqual(restored.board[23][1], 'T');
+});
+
 console.log(`\nAll ${passed} test suites passed!`);

@@ -259,7 +259,7 @@
   const MAX_LOCK_MOVES = 15;
   const NEXT_QUEUE_SIZE = 5;
   const SCORE_MULTIPLIER = 2;
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.1.1';
 
   const MODES = {
     marathon: {

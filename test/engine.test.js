@@ -39,7 +39,7 @@ test('SRS Wall Kicks allow vertical I-piece against left and right walls to rota
   assert.strictEqual(eng.active.x, 6);
 });
 
-test('T-Spin Double with SRS overhang tuck + Hard Drop lock scores 1200 and triggers B2B', () => {
+test('T-Spin Double with SRS overhang tuck + Hard Drop lock scores 2400 (2x) and triggers B2B', () => {
   const events = [];
   const eng = new TetrisEngine({ onEvent: (e) => events.push(e) });
   eng.board = eng.createEmptyBoard();
@@ -74,7 +74,7 @@ test('T-Spin Double with SRS overhang tuck + Hard Drop lock scores 1200 and trig
   assert.ok(clearEv, 'Should emit lineClear event');
   assert.strictEqual(clearEv.count, 2);
   assert.strictEqual(clearEv.tspin, 'full');
-  assert.strictEqual(clearEv.points, 1200);
+  assert.strictEqual(clearEv.points, 2400);
   assert.strictEqual(eng.backToBack, true);
 });
 
@@ -96,7 +96,7 @@ test('Back-to-Back Tetris + Combo awards 1.5x B2B bonus and combo bonus', () => 
   assert.strictEqual(eng.lines, 4);
   assert.strictEqual(eng.backToBack, true);
 
-  // Second consecutive Tetris (B2B 800 * 1.5 = 1200 + 1-Combo 50 + Perfect Clear 3200!)
+  // Second consecutive Tetris (2x scoring: B2B 1600 * 1.5 = 2400 + 1-Combo 100 + Perfect Clear 6400)
   eng.active = { type: 'I', rot: 1, x: 7, y: 20 };
   const scoreBefore = eng.score;
   eng.hardDrop();
@@ -106,7 +106,7 @@ test('Back-to-Back Tetris + Combo awards 1.5x B2B bonus and combo bonus', () => 
   assert.strictEqual(clears[1].b2b, true);
   assert.strictEqual(clears[1].combo, 1);
   assert.strictEqual(clears[1].perfectClear, true);
-  assert.strictEqual(eng.score - scoreBefore, 1200 + 50 + 3200);
+  assert.strictEqual(eng.score - scoreBefore, 2400 + 100 + 6400);
 });
 
 test('Hold piece swaps once per turn and unlocks after piece lock', () => {
@@ -153,12 +153,22 @@ test('40L Sprint and 2m Ultra victory conditions trigger properly', () => {
   assert.strictEqual(sprint.state, 'victory', 'Sprint finishes at 40 lines');
 
   const ultra = new TetrisEngine({ mode: 'ultra' });
-  for (let i = 0; i < 1205; i++) {
-    ultra.update(100);
-    if (ultra.state === 'victory') break;
-  }
+  ultra.elapsedMs = 119950;
+  ultra.update(100);
   assert.strictEqual(ultra.state, 'victory', 'Ultra finishes at 120 seconds');
   assert.strictEqual(ultra.elapsedMs, 120000);
+});
+
+test('Soft drop and hard drop award 2x points (2/cell soft, 4/cell hard)', () => {
+  const eng = new TetrisEngine();
+  eng.active = { type: 'O', rot: 0, x: 4, y: 10 };
+  eng.softDrop();
+  assert.strictEqual(eng.score, 2, 'Soft drop should award 2 points per cell');
+
+  const beforeHard = eng.score;
+  const dist = eng.getGhostY() - eng.active.y;
+  eng.hardDrop();
+  assert.strictEqual(eng.score - beforeHard, dist * 4, 'Hard drop should award 4 points per cell');
 });
 
 console.log(`\nAll ${passed} test suites passed!`);

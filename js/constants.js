@@ -258,6 +258,7 @@
   const LOCK_DELAY_MS = 500;
   const MAX_LOCK_MOVES = 15;
   const NEXT_QUEUE_SIZE = 5;
+  const SCORE_MULTIPLIER = 2;
 
   const MODES = {
     marathon: {
@@ -292,6 +293,7 @@
     LOCK_DELAY_MS,
     MAX_LOCK_MOVES,
     NEXT_QUEUE_SIZE,
+    SCORE_MULTIPLIER,
     MODES,
     getGravityMs
   };

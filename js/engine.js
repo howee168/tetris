@@ -251,7 +251,7 @@
       if (this.state !== 'playing' || !this.active) return false;
       if (this.isValidPosition(this.active.type, this.active.rot, this.active.x, this.active.y + 1)) {
         this.active.y++;
-        this.score += 1;
+        this.score += 1 * C.SCORE_MULTIPLIER;
         this.gravityTimer = 0;
         this.lastAction = 'softDrop';
         if (this.active.y > this.lowestY) {
@@ -275,7 +275,7 @@
 
       this.active.y = toY;
       if (dropped > 0) {
-        this.score += dropped * 2;
+        this.score += dropped * 2 * C.SCORE_MULTIPLIER;
         this.lastAction = 'hardDrop';
       }
 
@@ -425,7 +425,7 @@
         this.combo = -1;
         if (tspin) {
           this.tspins++;
-          const pts = (tspin === 'full' ? 400 : 100) * this.level;
+          const pts = (tspin === 'full' ? 400 : 100) * this.level * C.SCORE_MULTIPLIER;
           this.score += pts;
           this.emit({
             type: 'tspinNoLines',
@@ -486,7 +486,7 @@
         }
       }
 
-      const totalPoints = base + comboBonus + pcBonus;
+      const totalPoints = (base + comboBonus + pcBonus) * C.SCORE_MULTIPLIER;
       this.score += totalPoints;
       this.lines += count;
 

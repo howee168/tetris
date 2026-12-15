@@ -34,6 +34,7 @@
             <option value="15">15</option>
           </select>
         </label>
+        <button type="button" id="btn-theme" class="tool-btn accent-action">Theme</button>
         <button type="button" id="btn-ghost" class="tool-btn active">Ghost: ON</button>
         <button type="button" id="btn-sfx" class="tool-btn active">SFX: ON</button>
         <button type="button" id="btn-music" class="tool-btn">BGM: OFF</button>
@@ -131,7 +132,55 @@
     </div>
   </main>
 
+  <!-- Live Slide-Over Theme Customizer Drawer -->
+  <aside id="theme-drawer" class="theme-drawer hidden" aria-label="Theme Customizer">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-title">Customize Theme</div>
+        <div class="drawer-sub">Live preview • Game paused while open</div>
+      </div>
+      <button type="button" id="btn-theme-close" class="drawer-close" aria-label="Close Theme Customizer">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <section class="drawer-section">
+        <div class="drawer-label">Built-in Presets</div>
+        <div id="theme-presets-grid" class="preset-grid"></div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="drawer-label">Block Skin</div>
+        <div id="theme-skins-grid" class="skin-grid"></div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="drawer-label">Piece Colors</div>
+        <div id="piece-colors-grid" class="color-grid piece-grid"></div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="drawer-label">Board &amp; UI Colors</div>
+        <div id="ui-colors-grid" class="color-grid ui-grid"></div>
+      </section>
+
+      <section class="drawer-section">
+        <div class="drawer-label">Saved Presets</div>
+        <div class="save-preset-row">
+          <input type="text" id="preset-name-input" class="preset-input" placeholder="My theme name..." maxlength="24" />
+          <button type="button" id="btn-save-preset" class="tool-btn primary-action">Save</button>
+        </div>
+        <div id="custom-presets-list" class="custom-presets-list"></div>
+      </section>
+    </div>
+
+    <div class="drawer-footer">
+      <button type="button" id="btn-share-theme" class="drawer-btn primary">Copy Share Link</button>
+      <button type="button" id="btn-reset-theme" class="drawer-btn secondary">Reset Default</button>
+    </div>
+  </aside>
+
   <script src="js/constants.js"></script>
+  <script src="js/themes.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/renderer.js"></script>

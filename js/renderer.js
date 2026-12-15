@@ -2,6 +2,22 @@
   'use strict';
 
   const C = root.TetrisConstants;
+  const T = root.TetrisThemes;
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
 
   class TetrisRenderer {
     constructor(boardCanvas, holdCanvas, nextCanvas) {
@@ -16,6 +32,21 @@
       this.cellSize = 30;
       this.showGhost = true;
       this.enableFX = true;
+      this.previewWhilePaused = false;
+
+      this.theme = T
+        ? T.resolveRenderTheme(T.getDefaultTheme())
+        : {
+            skin: 'bevel',
+            pieces: C.PIECE_COLORS,
+            boardBg: '#090d1a',
+            boardBgBottom: '#0d1326',
+            gridStroke: 'rgba(148, 163, 184, 0.08)',
+            accent: '#00f0f0',
+            textMain: '#f8fafc',
+            calloutStroke: 'rgba(6, 10, 22, 0.9)',
+            lightBoard: false
+          };
 
       this.particles = [];
       this.beams = [];
@@ -28,6 +59,19 @@
       this.shakeVelY = 0;
 
       this.resize(30);
+    }
+
+    setTheme(theme) {
+      if (T) {
+        this.theme = T.resolveRenderTheme(theme);
+      }
+    }
+
+    getPiecePalette(type) {
+      return (this.theme && this.theme.pieces && this.theme.pieces[type]) ||
+        (this.theme && this.theme.pieces && this.theme.pieces.G) ||
+        C.PIECE_COLORS[type] ||
+        C.PIECE_COLORS.G;
     }
 
     resize(cellSize) {
@@ -63,7 +107,7 @@
     triggerHardDropFX(ev) {
       if (!this.enableFX) return;
       const cs = this.cellSize;
-      const palette = C.PIECE_COLORS[ev.piece] || C.PIECE_COLORS.I;
+      const palette = this.getPiecePalette(ev.piece);
 
       // Vertical light beam
       if (ev.cells > 1 && ev.lockedCells && ev.lockedCells.length) {
@@ -112,6 +156,14 @@
 
     triggerLineClearFX(ev) {
       const cs = this.cellSize;
+      const sparkPalette = [
+        this.getPiecePalette('I').main,
+        this.getPiecePalette('O').light,
+        this.getPiecePalette('T').light,
+        this.getPiecePalette('S').light,
+        this.getPiecePalette('Z').light
+      ];
+
       if (this.enableFX) {
         for (const row of ev.rows) {
           const visRow = row - C.HIDDEN_ROWS;
@@ -124,14 +176,13 @@
 
           const sparkCount = ev.count === 4 || ev.tspin ? 26 : 14;
           for (let i = 0; i < sparkCount; i++) {
-            const colors = ['#00f0f0', '#fff37a', '#df94ff', '#7dffaa', '#ff8c9d'];
             this.particles.push({
               x: Math.random() * this.boardWidth,
               y: (visRow + 0.5) * cs,
               vx: (Math.random() - 0.5) * 220,
               vy: (Math.random() - 0.7) * 180,
               size: 2.5 + Math.random() * 3.5,
-              color: colors[i % colors.length],
+              color: sparkPalette[i % sparkPalette.length],
               life: 1.0,
               decay: 1.6 + Math.random() * 0.9
             });
@@ -145,18 +196,26 @@
       }
 
       const badges = [];
-      if (ev.perfectClear) badges.push({ text: 'PERFECT CLEAR!', color: '#fff37a', scale: 1.25 });
-      if (ev.b2b) badges.push({ text: 'BACK-TO-BACK x1.5', color: '#7affff', scale: 0.9 });
+      if (ev.perfectClear) {
+        badges.push({ text: 'PERFECT CLEAR!', color: this.getPiecePalette('O').main, scale: 1.25 });
+      }
+      if (ev.b2b) {
+        badges.push({ text: 'BACK-TO-BACK x1.5', color: this.theme.accent, scale: 0.9 });
+      }
       badges.push({
         text: `${ev.label} +${ev.points}`,
-        color: ev.tspin ? '#df94ff' : ev.count === 4 ? '#00f0f0' : '#f8fafc',
+        color: ev.tspin
+          ? this.getPiecePalette('T').main
+          : ev.count === 4
+            ? this.theme.accent
+            : this.theme.textMain,
         scale: ev.count === 4 || ev.tspin ? 1.15 : 0.95
       });
       if (ev.combo > 0) {
-        badges.push({ text: `${ev.combo} COMBO!`, color: '#7dffaa', scale: 0.92 });
+        badges.push({ text: `${ev.combo} COMBO!`, color: this.getPiecePalette('S').main, scale: 0.92 });
       }
 
-      let baseY = this.boardHeight * 0.42;
+      const baseY = this.boardHeight * 0.42;
       badges.forEach((b, idx) => {
         this.addCallout(b.text, b.color, baseY + idx * 28, b.scale);
       });
@@ -165,7 +224,7 @@
     addCallout(text, color, y, scale) {
       this.callouts.push({
         text,
-        color: color || '#ffffff',
+        color: color || this.theme.textMain || '#ffffff',
         x: this.boardWidth / 2,
         y: y || this.boardHeight * 0.4,
         scale: scale || 1,
@@ -174,7 +233,6 @@
     }
 
     updateFX(dtSec) {
-      // Spring-damper board recoil
       const stiffness = 180;
       const damping = 18;
       this.shakeVelX += (-stiffness * this.shakeX - damping * this.shakeVelX) * dtSec;
@@ -218,21 +276,50 @@
     }
 
     drawMino(ctx, px, py, size, type, alpha, lockRatio) {
-      const palette = C.PIECE_COLORS[type] || C.PIECE_COLORS.G;
+      const palette = this.getPiecePalette(type);
+      const skin = (this.theme && this.theme.skin) || 'bevel';
+
+      ctx.save();
+      ctx.globalAlpha = alpha !== undefined ? alpha : 1;
+
+      switch (skin) {
+        case 'neon':
+          this.drawMinoNeon(ctx, px, py, size, palette);
+          break;
+        case 'candy':
+          this.drawMinoCandy(ctx, px, py, size, palette);
+          break;
+        case 'flat':
+          this.drawMinoFlat(ctx, px, py, size, palette);
+          break;
+        case 'pixel':
+          this.drawMinoPixel(ctx, px, py, size, palette);
+          break;
+        case 'bevel':
+        default:
+          this.drawMinoBevel(ctx, px, py, size, palette);
+          break;
+      }
+
+      if (lockRatio && lockRatio > 0.05) {
+        const pad = 1;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.28 * Math.sin(lockRatio * Math.PI)})`;
+        ctx.fillRect(px + pad, py + pad, size - pad * 2, size - pad * 2);
+      }
+
+      ctx.restore();
+    }
+
+    drawMinoBevel(ctx, px, py, size, palette) {
       const pad = 1;
       const x = px + pad;
       const y = py + pad;
       const s = size - pad * 2;
       const bevel = Math.max(2.5, s * 0.14);
 
-      ctx.save();
-      ctx.globalAlpha = alpha !== undefined ? alpha : 1;
-
-      // Base block
       ctx.fillStyle = palette.main;
       ctx.fillRect(x, y, s, s);
 
-      // Top & left highlight bevel
       ctx.fillStyle = palette.light;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -244,7 +331,6 @@
       ctx.closePath();
       ctx.fill();
 
-      // Bottom & right shadow bevel
       ctx.fillStyle = palette.dark;
       ctx.beginPath();
       ctx.moveTo(x + s, y + s);
@@ -256,39 +342,153 @@
       ctx.closePath();
       ctx.fill();
 
-      // Subtle glossy inner core
       const innerGrad = ctx.createLinearGradient(x + bevel, y + bevel, x + s - bevel, y + s - bevel);
       innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
       innerGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.03)');
       innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
       ctx.fillStyle = innerGrad;
       ctx.fillRect(x + bevel, y + bevel, s - bevel * 2, s - bevel * 2);
+    }
 
-      // Lock delay warning darken/pulse
-      if (lockRatio && lockRatio > 0.05) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.28 * Math.sin(lockRatio * Math.PI)})`;
-        ctx.fillRect(x, y, s, s);
-      }
+    drawMinoNeon(ctx, px, py, size, palette) {
+      const pad = 1.5;
+      const x = px + pad;
+      const y = py + pad;
+      const s = size - pad * 2;
+      const rad = Math.max(2.5, s * 0.14);
 
+      // Tinted translucent core
+      drawRoundedRectPath(ctx, x, y, s, s, rad);
+      ctx.fillStyle = this.theme.lightBoard ? 'rgba(15, 23, 42, 0.08)' : 'rgba(6, 10, 22, 0.72)';
+      ctx.fill();
+
+      drawRoundedRectPath(ctx, x, y, s, s, rad);
+      ctx.fillStyle = palette.glow;
+      ctx.fill();
+
+      // Glowing outer neon border
+      ctx.save();
+      ctx.shadowColor = palette.main;
+      ctx.shadowBlur = Math.max(5, s * 0.3);
+      ctx.strokeStyle = palette.main;
+      ctx.lineWidth = Math.max(1.8, s * 0.085);
+      drawRoundedRectPath(ctx, x + 1, y + 1, s - 2, s - 2, rad);
+      ctx.stroke();
       ctx.restore();
+
+      // Crisp bright inner core line
+      ctx.strokeStyle = palette.light;
+      ctx.lineWidth = 1;
+      drawRoundedRectPath(ctx, x + 3, y + 3, s - 6, s - 6, Math.max(1, rad - 1.5));
+      ctx.stroke();
+    }
+
+    drawMinoCandy(ctx, px, py, size, palette) {
+      const pad = 1.5;
+      const x = px + pad;
+      const y = py + pad;
+      const s = size - pad * 2;
+      const rad = Math.max(4, s * 0.28);
+
+      const grad = ctx.createLinearGradient(x, y, x, y + s);
+      grad.addColorStop(0, palette.light);
+      grad.addColorStop(0.35, palette.main);
+      grad.addColorStop(1, palette.dark);
+
+      drawRoundedRectPath(ctx, x, y, s, s, rad);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Subtle glossy rim
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = 1;
+      drawRoundedRectPath(ctx, x + 0.5, y + 0.5, s - 1, s - 1, rad);
+      ctx.stroke();
+
+      // Top glossy capsule highlight
+      const hlW = s * 0.56;
+      const hlH = Math.max(2.5, s * 0.19);
+      drawRoundedRectPath(ctx, x + s * 0.16, y + s * 0.13, hlW, hlH, hlH / 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.fill();
+    }
+
+    drawMinoFlat(ctx, px, py, size, palette) {
+      const pad = 1.5;
+      const x = px + pad;
+      const y = py + pad;
+      const s = size - pad * 2;
+      const rad = 2;
+
+      drawRoundedRectPath(ctx, x, y, s, s, rad);
+      ctx.fillStyle = palette.main;
+      ctx.fill();
+
+      // Clean subtle bottom shadow bar + top crisp edge
+      ctx.fillStyle = palette.dark;
+      ctx.fillRect(x, y + s - Math.max(2, s * 0.1), s, Math.max(2, s * 0.1));
+
+      ctx.strokeStyle = palette.light;
+      ctx.globalAlpha *= 0.45;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+    }
+
+    drawMinoPixel(ctx, px, py, size, palette) {
+      const x = Math.round(px) + 1;
+      const y = Math.round(py) + 1;
+      const s = Math.round(size) - 2;
+      const u = Math.max(2, Math.floor(s / 6));
+
+      // Dark outer 8-bit border
+      ctx.fillStyle = palette.dark;
+      ctx.fillRect(x, y, s, s);
+
+      // Main pixel body
+      ctx.fillStyle = palette.main;
+      ctx.fillRect(x + u, y + u, s - u * 2, s - u * 2);
+
+      // Top & left bright pixel edges
+      ctx.fillStyle = palette.light;
+      ctx.fillRect(x, y, s - u, u);
+      ctx.fillRect(x, y, u, s - u);
+
+      // Inner retro 8-bit specular pixel notch
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha *= 0.65;
+      ctx.fillRect(x + u, y + u, u, u);
+      ctx.fillRect(x + u * 2, y + u, u, Math.max(1, Math.floor(u * 0.7)));
     }
 
     drawGhostMino(ctx, px, py, size, type) {
-      const palette = C.PIECE_COLORS[type] || C.PIECE_COLORS.I;
+      const palette = this.getPiecePalette(type);
       const pad = 2;
       const x = px + pad;
       const y = py + pad;
       const s = size - pad * 2;
+      const skin = (this.theme && this.theme.skin) || 'bevel';
 
       ctx.save();
-      ctx.fillStyle = palette.glow;
-      ctx.globalAlpha = 0.28;
-      ctx.fillRect(x, y, s, s);
+      if (skin === 'candy') {
+        const rad = Math.max(4, s * 0.26);
+        drawRoundedRectPath(ctx, x, y, s, s, rad);
+        ctx.fillStyle = palette.glow;
+        ctx.globalAlpha = 0.26;
+        ctx.fill();
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = palette.main;
+        ctx.lineWidth = 1.75;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = palette.glow;
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(x, y, s, s);
 
-      ctx.globalAlpha = 0.82;
-      ctx.strokeStyle = palette.light;
-      ctx.lineWidth = 1.75;
-      ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+        ctx.globalAlpha = 0.82;
+        ctx.strokeStyle = this.theme.lightBoard ? palette.dark : palette.light;
+        ctx.lineWidth = 1.75;
+        ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+      }
       ctx.restore();
     }
 
@@ -308,20 +508,19 @@
       ctx.save();
       ctx.clearRect(0, 0, w, h);
 
-      // Apply subtle FX recoil inside canvas
       if (this.enableFX && (this.shakeX !== 0 || this.shakeY !== 0)) {
         ctx.translate(this.shakeX, this.shakeY);
       }
 
-      // Deep arcade background
+      // Themed playfield background
       const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-      bgGrad.addColorStop(0, '#090d1a');
-      bgGrad.addColorStop(1, '#0d1326');
+      bgGrad.addColorStop(0, this.theme.boardBg);
+      bgGrad.addColorStop(1, this.theme.boardBgBottom);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle grid lines
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      // Themed grid lines
+      ctx.strokeStyle = this.theme.gridStroke;
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let c = 1; c < C.COLS; c++) {
@@ -379,8 +578,8 @@
         }
       }
 
-      // Active piece + Ghost piece
-      if (engine.active && engine.state !== 'paused') {
+      // Active piece + Ghost piece (kept visible during live Theme Drawer preview)
+      if (engine.active && (engine.state !== 'paused' || this.previewWhilePaused)) {
         const ghostY = engine.getGhostY();
 
         if (this.showGhost && ghostY > engine.active.y) {
@@ -432,7 +631,7 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineWidth = 4;
-        ctx.strokeStyle = 'rgba(6, 10, 22, 0.9)';
+        ctx.strokeStyle = this.theme.calloutStroke;
         ctx.strokeText(c.text, c.x, c.y);
         ctx.fillStyle = c.color;
         ctx.fillText(c.text, c.x, c.y);

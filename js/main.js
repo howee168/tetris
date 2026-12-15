@@ -2,12 +2,24 @@
   'use strict';
 
   const C = window.TetrisConstants;
+  const T = window.TetrisThemes;
   const TetrisEngine = window.TetrisEngine;
   const TetrisAudio = window.TetrisAudio;
   const TetrisRenderer = window.TetrisRenderer;
 
   const STORAGE_KEY = 'neon_guideline_tetris_v1';
   const RESUME_STATE_KEY = 'neon_guideline_tetris_resume_v1';
+  const THEME_STORAGE_KEY = 'neon_guideline_tetris_theme_v1';
+  const CUSTOM_PRESETS_KEY = 'neon_guideline_tetris_custom_presets_v1';
+
+  const UI_COLOR_FIELDS = [
+    { key: 'pageBg', label: 'Page' },
+    { key: 'boardBg', label: 'Board' },
+    { key: 'gridColor', label: 'Grid' },
+    { key: 'panelBg', label: 'Panel' },
+    { key: 'accent', label: 'Accent' },
+    { key: 'textMain', label: 'Text' }
+  ];
 
   function loadStorage() {
     try {
@@ -29,6 +41,58 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (_) {}
+  }
+
+  function loadSavedTheme() {
+    try {
+      const raw = localStorage.getItem(THEME_STORAGE_KEY);
+      if (raw) return T.createTheme(JSON.parse(raw));
+    } catch (_) {}
+    return T.getDefaultTheme();
+  }
+
+  function saveActiveTheme(theme) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(theme));
+    } catch (_) {}
+  }
+
+  function loadCustomPresets() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_PRESETS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => T.createTheme(item));
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function saveCustomPresets(presets) {
+    try {
+      localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(presets));
+    } catch (_) {}
+  }
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch (_) {}
+    document.body.removeChild(ta);
   }
 
   function formatTime(ms) {
@@ -64,11 +128,25 @@
 
     const modeBtns = document.querySelectorAll('[data-mode]');
     const levelSelect = document.getElementById('start-level-select');
+    const btnTheme = document.getElementById('btn-theme');
     const btnPause = document.getElementById('btn-pause');
     const btnRestart = document.getElementById('btn-restart');
     const btnSfx = document.getElementById('btn-sfx');
     const btnMusic = document.getElementById('btn-music');
     const btnGhost = document.getElementById('btn-ghost');
+
+    // Theme Drawer DOM Elements
+    const themeDrawer = document.getElementById('theme-drawer');
+    const btnThemeClose = document.getElementById('btn-theme-close');
+    const presetsGrid = document.getElementById('theme-presets-grid');
+    const skinsGrid = document.getElementById('theme-skins-grid');
+    const pieceColorsGrid = document.getElementById('piece-colors-grid');
+    const uiColorsGrid = document.getElementById('ui-colors-grid');
+    const presetNameInput = document.getElementById('preset-name-input');
+    const btnSavePreset = document.getElementById('btn-save-preset');
+    const customPresetsList = document.getElementById('custom-presets-list');
+    const btnShareTheme = document.getElementById('btn-share-theme');
+    const btnResetTheme = document.getElementById('btn-reset-theme');
 
     const audio = new TetrisAudio();
     audio.sfxEnabled = store.sfx !== false;
@@ -100,6 +178,283 @@
       onEvent: (ev) => handleEngineEvent(ev)
     });
 
+    // Theme Studio State
+    let customPresets = loadCustomPresets();
+    const sharedFromHash = T.decodeThemeFromHash(window.location.hash);
+    let activeTheme = sharedFromHash || loadSavedTheme();
+    let isThemeDrawerOpen = false;
+    let pausedByThemeDrawer = false;
+    let overlayHiddenByThemeDrawer = false;
+
+    const pieceColorInputs = {};
+    const uiColorInputs = {};
+    const presetCardEls = {};
+    const skinBtnEls = {};
+
+    function applyActiveTheme(theme, persist) {
+      activeTheme = T.createTheme(theme);
+      T.applyThemeToDocument(activeTheme);
+      renderer.setTheme(activeTheme);
+      if (persist !== false) {
+        saveActiveTheme(activeTheme);
+      }
+      syncThemeDrawerUI();
+    }
+
+    function buildThemeDrawerControls() {
+      // Built-in Presets
+      presetsGrid.innerHTML = '';
+      T.PRESETS.forEach((preset) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'preset-card';
+        btn.dataset.presetId = preset.id;
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'preset-name';
+        nameEl.textContent = preset.name;
+
+        const swatches = document.createElement('div');
+        swatches.className = 'preset-swatches';
+        [preset.ui.boardBg, preset.pieces.I, preset.pieces.T, preset.pieces.L, preset.ui.accent].forEach((hex) => {
+          const dot = document.createElement('span');
+          dot.className = 'preset-dot';
+          dot.style.background = hex;
+          swatches.appendChild(dot);
+        });
+
+        btn.appendChild(nameEl);
+        btn.appendChild(swatches);
+        btn.addEventListener('click', () => {
+          applyActiveTheme(preset, true);
+        });
+        presetsGrid.appendChild(btn);
+        presetCardEls[preset.id] = btn;
+      });
+
+      // Block Skins
+      skinsGrid.innerHTML = '';
+      T.SKINS.forEach((skin) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'skin-btn';
+        btn.textContent = skin.name;
+        btn.title = skin.label;
+        btn.addEventListener('click', () => {
+          applyActiveTheme({ ...activeTheme, id: 'custom', skin: skin.id }, true);
+        });
+        skinsGrid.appendChild(btn);
+        skinBtnEls[skin.id] = btn;
+      });
+
+      // Piece Color Pickers
+      pieceColorsGrid.innerHTML = '';
+      T.PIECE_KEYS.forEach((pieceKey) => {
+        const label = document.createElement('label');
+        label.className = 'color-item';
+        const span = document.createElement('span');
+        span.textContent = pieceKey;
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.setAttribute('aria-label', `${pieceKey} piece color`);
+        input.addEventListener('input', () => {
+          const nextPieces = { ...activeTheme.pieces, [pieceKey]: input.value };
+          applyActiveTheme({ ...activeTheme, id: 'custom', pieces: nextPieces }, true);
+        });
+        label.appendChild(span);
+        label.appendChild(input);
+        pieceColorsGrid.appendChild(label);
+        pieceColorInputs[pieceKey] = input;
+      });
+
+      // Board & UI Color Pickers
+      uiColorsGrid.innerHTML = '';
+      UI_COLOR_FIELDS.forEach((field) => {
+        const label = document.createElement('label');
+        label.className = 'color-item';
+        const span = document.createElement('span');
+        span.textContent = field.label;
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.setAttribute('aria-label', `${field.label} color`);
+        input.addEventListener('input', () => {
+          const nextUi = { ...activeTheme.ui, [field.key]: input.value };
+          applyActiveTheme({ ...activeTheme, id: 'custom', ui: nextUi }, true);
+        });
+        label.appendChild(span);
+        label.appendChild(input);
+        uiColorsGrid.appendChild(label);
+        uiColorInputs[field.key] = input;
+      });
+    }
+
+    function renderCustomPresetsList() {
+      customPresetsList.innerHTML = '';
+      if (!customPresets.length) {
+        const empty = document.createElement('div');
+        empty.className = 'custom-preset-empty';
+        empty.textContent = 'No saved custom presets yet.';
+        customPresetsList.appendChild(empty);
+        return;
+      }
+
+      customPresets.forEach((preset) => {
+        const row = document.createElement('div');
+        row.className = 'custom-preset-chip';
+        if (activeTheme.id === preset.id) row.classList.add('active');
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'custom-preset-load';
+
+        const dot = document.createElement('span');
+        dot.className = 'preset-dot';
+        dot.style.background = preset.ui.accent;
+        dot.style.flexShrink = '0';
+
+        const text = document.createElement('span');
+        text.textContent = preset.name;
+
+        loadBtn.appendChild(dot);
+        loadBtn.appendChild(text);
+        loadBtn.addEventListener('click', () => {
+          applyActiveTheme(preset, true);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'custom-preset-del';
+        delBtn.textContent = '×';
+        delBtn.title = `Delete ${preset.name}`;
+        delBtn.addEventListener('click', () => {
+          customPresets = customPresets.filter((p) => p.id !== preset.id);
+          saveCustomPresets(customPresets);
+          renderCustomPresetsList();
+        });
+
+        row.appendChild(loadBtn);
+        row.appendChild(delBtn);
+        customPresetsList.appendChild(row);
+      });
+    }
+
+    function syncThemeDrawerUI() {
+      Object.keys(presetCardEls).forEach((id) => {
+        presetCardEls[id].classList.toggle('active', activeTheme.id === id);
+      });
+      Object.keys(skinBtnEls).forEach((id) => {
+        skinBtnEls[id].classList.toggle('active', activeTheme.skin === id);
+      });
+      T.PIECE_KEYS.forEach((k) => {
+        if (pieceColorInputs[k]) pieceColorInputs[k].value = activeTheme.pieces[k];
+      });
+      UI_COLOR_FIELDS.forEach((f) => {
+        if (uiColorInputs[f.key]) uiColorInputs[f.key].value = activeTheme.ui[f.key];
+      });
+      renderCustomPresetsList();
+    }
+
+    function openThemeDrawer() {
+      if (isThemeDrawerOpen) return;
+      isThemeDrawerOpen = true;
+      resetInputState();
+      themeDrawer.classList.remove('hidden');
+      document.body.classList.add('drawer-open');
+      btnTheme.classList.add('active');
+      renderer.previewWhilePaused = true;
+
+      if (engine.state === 'playing') {
+        pausedByThemeDrawer = true;
+        engine.state = 'paused';
+        audio.stopMusic();
+      } else if (engine.state === 'paused' && !overlayEl.classList.contains('hidden')) {
+        overlayHiddenByThemeDrawer = true;
+        hideOverlay();
+      }
+      syncThemeDrawerUI();
+    }
+
+    function closeThemeDrawer() {
+      if (!isThemeDrawerOpen) return;
+      isThemeDrawerOpen = false;
+      themeDrawer.classList.add('hidden');
+      document.body.classList.remove('drawer-open');
+      btnTheme.classList.remove('active');
+      renderer.previewWhilePaused = false;
+
+      if (pausedByThemeDrawer) {
+        pausedByThemeDrawer = false;
+        if (engine.state === 'paused') {
+          engine.state = 'playing';
+          if (audio.musicEnabled) audio.startMusic();
+        }
+      } else if (overlayHiddenByThemeDrawer) {
+        overlayHiddenByThemeDrawer = false;
+        if (engine.state === 'paused') {
+          showOverlay('PAUSED', 'Press P or Esc to resume', 'Resume Game');
+        }
+      }
+    }
+
+    buildThemeDrawerControls();
+    applyActiveTheme(activeTheme, true);
+
+    btnTheme.addEventListener('click', () => {
+      if (isThemeDrawerOpen) closeThemeDrawer();
+      else openThemeDrawer();
+    });
+
+    btnThemeClose.addEventListener('click', closeThemeDrawer);
+
+    function handleSaveCustomPreset() {
+      const rawName = presetNameInput.value.trim();
+      const name = rawName || `Custom #${customPresets.length + 1}`;
+      const saved = T.createTheme({
+        ...activeTheme,
+        id: `user-${Date.now()}`,
+        name
+      });
+      customPresets.unshift(saved);
+      if (customPresets.length > 20) customPresets = customPresets.slice(0, 20);
+      saveCustomPresets(customPresets);
+      presetNameInput.value = '';
+      applyActiveTheme(saved, true);
+    }
+
+    btnSavePreset.addEventListener('click', handleSaveCustomPreset);
+    presetNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveCustomPreset();
+      }
+    });
+
+    let shareFeedbackTimer = null;
+    btnShareTheme.addEventListener('click', () => {
+      const hash = T.encodeThemeToHash(activeTheme);
+      const baseUrl = window.location.href.split('#')[0];
+      const shareUrl = `${baseUrl}${hash}`;
+      copyTextToClipboard(shareUrl).then(() => {
+        btnShareTheme.textContent = 'Link Copied!';
+        if (shareFeedbackTimer) clearTimeout(shareFeedbackTimer);
+        shareFeedbackTimer = setTimeout(() => {
+          btnShareTheme.textContent = 'Copy Share Link';
+        }, 1800);
+      });
+    });
+
+    btnResetTheme.addEventListener('click', () => {
+      applyActiveTheme(T.getDefaultTheme(), true);
+    });
+
+    window.addEventListener('hashchange', () => {
+      const decoded = T.decodeThemeFromHash(window.location.hash);
+      if (decoded) {
+        applyActiveTheme(decoded, true);
+        renderer.addCallout('SHARED THEME!', activeTheme.ui.accent, renderer.boardHeight * 0.28, 1.05);
+      }
+    });
+
     function restoreSeamlessState() {
       try {
         const raw = localStorage.getItem(RESUME_STATE_KEY);
@@ -119,7 +474,7 @@
               : 'Press P or Esc to resume';
             showOverlay(snap.reason === 'auto-update' ? 'UPDATED!' : 'PAUSED', sub, 'Resume Game');
           } else if (engine.state === 'playing') {
-            renderer.addCallout('UPDATED!', '#7affff', renderer.boardHeight * 0.28, 1.05);
+            renderer.addCallout('UPDATED!', activeTheme.ui.accent, renderer.boardHeight * 0.28, 1.05);
           }
         }
       } catch (_) {}
@@ -185,7 +540,7 @@
           break;
         case 'tspinNoLines':
           audio.tspinNoLines();
-          renderer.addCallout(`${ev.label} +${ev.points}`, '#df94ff', renderer.boardHeight * 0.42, 1.0);
+          renderer.addCallout(`${ev.label} +${ev.points}`, activeTheme.pieces.T, renderer.boardHeight * 0.42, 1.0);
           break;
         case 'lineClear':
           audio.lineClear(ev);
@@ -195,7 +550,7 @@
         case 'levelUp':
           audio.levelUp();
           audio.setTempoForLevel(ev.level);
-          renderer.addCallout(`LEVEL ${ev.level}!`, '#fff37a', renderer.boardHeight * 0.28, 1.15);
+          renderer.addCallout(`LEVEL ${ev.level}!`, activeTheme.pieces.O, renderer.boardHeight * 0.28, 1.15);
           break;
         case 'pause':
           if (ev.paused) {
@@ -254,6 +609,11 @@
     }
 
     function startNewGame(modeOverride) {
+      if (isThemeDrawerOpen) {
+        pausedByThemeDrawer = false;
+        overlayHiddenByThemeDrawer = false;
+        closeThemeDrawer();
+      }
       const mode = modeOverride || engine.mode;
       const startLevel = parseInt(levelSelect.value, 10) || 1;
       engine.reset({ mode, startLevel });
@@ -290,6 +650,10 @@
     });
 
     btnPause.addEventListener('click', () => {
+      if (isThemeDrawerOpen) {
+        closeThemeDrawer();
+        return;
+      }
       if (engine.state === 'playing' || engine.state === 'paused') {
         engine.pause();
       }
@@ -394,7 +758,14 @@
     }
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && isThemeDrawerOpen) {
+        e.preventDefault();
+        closeThemeDrawer();
+        return;
+      }
+
       if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+      if (isThemeDrawerOpen) return;
 
       const code = e.code;
       const handledCodes = [
@@ -592,6 +963,9 @@
     }
 
     restoreSeamlessState();
+    if (sharedFromHash) {
+      renderer.addCallout('SHARED THEME!', activeTheme.ui.accent, renderer.boardHeight * 0.28, 1.05);
+    }
     updateHUD();
     requestAnimationFrame(frame);
 

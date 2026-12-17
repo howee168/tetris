@@ -1,10 +1,50 @@
-import { get, put } from '@vercel/blob';
-import { metric } from '@vercel/functions';
+import { getCache, metric } from '@vercel/functions';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const ROOM_TTL_SEC = 2 * 60 * 60; // 2 hours
+const ROOM_TTL_MS = ROOM_TTL_SEC * 1000;
 const MAX_ICE_ITEMS = 60;
 const MAX_RELAY_EVENTS = 80;
+
+// In-process fallback for local dev or environments without Runtime Cache
+const memoryFallback = new Map();
+
+function getRoomCache() {
+  try {
+    return getCache({ namespace: 'tetris-rooms' });
+  } catch (_) {
+    return null;
+  }
+}
+
+async function readRoomKey(key) {
+  const cache = getRoomCache();
+  if (cache) {
+    try {
+      const val = await cache.get(key);
+      if (val !== null && val !== undefined) {
+        return typeof val === 'string' ? JSON.parse(val) : val;
+      }
+    } catch (err) {
+      console.error('[api/room] cache.get error:', err);
+    }
+  }
+  const mem = memoryFallback.get(key);
+  if (!mem) return null;
+  if (Date.now() > mem.expiresAt) {
+    memoryFallback.delete(key);
+    return null;
+  }
+  return mem.data;
+}
+
+async function writeRoomKey(key, data) {
+  memoryFallback.set(key, { data, expiresAt: Date.now() + ROOM_TTL_MS });
+  const cache = getRoomCache();
+  if (cache) {
+    await cache.set(key, data, { ttl: ROOM_TTL_SEC, name: 'tetris-room-state' });
+  }
+}
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -52,43 +92,12 @@ function generateRoomCode() {
   return code;
 }
 
-function metaPath(code) {
-  return `rooms/${code}/meta.json`;
+function metaKey(code) {
+  return `room:${code}:meta`;
 }
 
-function mailboxPath(code, role) {
-  return `rooms/${code}/from-${role}.json`;
-}
-
-async function readJsonBlob(pathname) {
-  try {
-    const res = await get(pathname, { access: 'private', useCache: false });
-    if (!res || res.statusCode !== 200 || !res.stream) return null;
-    const text = await new Response(res.stream).text();
-    return JSON.parse(text);
-  } catch (err) {
-    const msg = String(err && err.message ? err.message : '');
-    if (
-      err &&
-      (err.name === 'BlobNotFoundError' ||
-        err.status === 404 ||
-        err.status === 403 ||
-        msg.includes('404') ||
-        msg.includes('403'))
-    ) {
-      return null;
-    }
-    throw err;
-  }
-}
-
-async function writeJsonBlob(pathname, data) {
-  await put(pathname, JSON.stringify(data), {
-    access: 'private',
-    contentType: 'application/json',
-    allowOverwrite: true,
-    addRandomSuffix: false
-  });
+function mailboxKey(code, role) {
+  return `room:${code}:from-${role}`;
 }
 
 function emptyMailbox(now) {
@@ -119,7 +128,7 @@ export async function GET(request) {
       return jsonResponse({ ok: false, error: 'Invalid room code or playerId' }, 400);
     }
 
-    const meta = await readJsonBlob(metaPath(code));
+    const meta = await readRoomKey(metaKey(code));
     const now = Date.now();
     if (!meta || isExpired(meta, now)) {
       return jsonResponse({ ok: false, error: 'Room not found or expired' }, 404);
@@ -134,7 +143,7 @@ export async function GET(request) {
     }
 
     const peerRole = role === 'host' ? 'guest' : 'host';
-    const peerBox = (await readJsonBlob(mailboxPath(code, peerRole))) || emptyMailbox(now);
+    const peerBox = (await readRoomKey(mailboxKey(code, peerRole))) || emptyMailbox(now);
 
     const newIce = Array.isArray(peerBox.ice) ? peerBox.ice.slice(sinceIce) : [];
     const newEvents = Array.isArray(peerBox.events)
@@ -203,8 +212,8 @@ export async function POST(request) {
       };
 
       await Promise.all([
-        writeJsonBlob(metaPath(code), meta),
-        writeJsonBlob(mailboxPath(code, 'host'), emptyMailbox(now))
+        writeRoomKey(metaKey(code), meta),
+        writeRoomKey(mailboxKey(code, 'host'), emptyMailbox(now))
       ]);
 
       metric('tetris.room.action', 1, { action: 'create', outcome: 'success' });
@@ -216,7 +225,7 @@ export async function POST(request) {
       return jsonResponse({ ok: false, error: 'Invalid 6-character room code' }, 400);
     }
 
-    const meta = await readJsonBlob(metaPath(code));
+    const meta = await readRoomKey(metaKey(code));
     if (!meta || isExpired(meta, now)) {
       return jsonResponse({ ok: false, error: 'Room not found or expired' }, 404);
     }
@@ -239,8 +248,8 @@ export async function POST(request) {
 
       meta.updatedAt = now;
       await Promise.all([
-        writeJsonBlob(metaPath(code), meta),
-        role === 'guest' ? writeJsonBlob(mailboxPath(code, 'guest'), emptyMailbox(now)) : Promise.resolve()
+        writeRoomKey(metaKey(code), meta),
+        role === 'guest' ? writeRoomKey(mailboxKey(code, 'guest'), emptyMailbox(now)) : Promise.resolve()
       ]);
 
       metric('tetris.room.action', 1, { action: 'join', outcome: 'success' });
@@ -260,7 +269,7 @@ export async function POST(request) {
       }
       meta.settings = sanitizeSettings(body?.settings);
       meta.updatedAt = now;
-      await writeJsonBlob(metaPath(code), meta);
+      await writeRoomKey(metaKey(code), meta);
       metric('tetris.room.action', 1, { action: 'settings', outcome: 'success' });
       return jsonResponse({ ok: true, settings: meta.settings });
     }
@@ -269,14 +278,14 @@ export async function POST(request) {
       if (role === 'host') meta.hostLeft = true;
       else meta.guestLeft = true;
       meta.updatedAt = now;
-      await writeJsonBlob(metaPath(code), meta);
+      await writeRoomKey(metaKey(code), meta);
       metric('tetris.room.action', 1, { action: 'leave', outcome: 'success' });
       return jsonResponse({ ok: true });
     }
 
     if (action === 'signal' || action === 'relay') {
-      const boxPath = mailboxPath(code, role);
-      const box = (await readJsonBlob(boxPath)) || emptyMailbox(now);
+      const boxPath = mailboxKey(code, role);
+      const box = (await readRoomKey(boxPath)) || emptyMailbox(now);
 
       if (body?.sdp && typeof body.sdp === 'object' && typeof body.sdp.type === 'string' && typeof body.sdp.sdp === 'string') {
         box.sdp = {
@@ -330,7 +339,7 @@ export async function POST(request) {
       }
 
       box.updatedAt = now;
-      await writeJsonBlob(boxPath, box);
+      await writeRoomKey(boxPath, box);
 
       metric('tetris.room.action', 1, { action, outcome: 'success' });
       return jsonResponse({ ok: true });

@@ -215,12 +215,9 @@
     function fitCanvases() {
       const vh = window.innerHeight;
       const vw = window.innerWidth;
-      const isVersus = typeof versus !== 'undefined' && versus.inRoom;
       let cell = 30;
       if (vw < 540) {
         cell = Math.max(20, Math.min(26, Math.floor((vw - 155) / 10)));
-      } else if (isVersus && vw < 1120) {
-        cell = Math.max(22, Math.min(27, Math.floor((vw - 500) / 10)));
       } else if (vh < 760) {
         cell = Math.max(22, Math.min(30, Math.floor((vh - 150) / 20)));
       } else {
@@ -797,7 +794,6 @@
 
       oppPanel.classList.add('hidden');
       arcadeStage.classList.remove('versus-active');
-      fitCanvases();
       roomModal.classList.add('hidden');
       overlayBtnEl.classList.remove('hidden');
 
@@ -927,7 +923,6 @@
         roomLobbyView.classList.remove('hidden');
         oppPanel.classList.remove('hidden');
         arcadeStage.classList.add('versus-active');
-        fitCanvases();
         syncModeButtons('versus');
         syncLobbyUI();
       } catch (err) {
@@ -965,7 +960,6 @@
         roomLobbyView.classList.remove('hidden');
         oppPanel.classList.remove('hidden');
         arcadeStage.classList.add('versus-active');
-        fitCanvases();
         syncModeButtons('versus');
         syncLobbyUI();
       } catch (err) {
@@ -1263,6 +1257,7 @@
       if (versus.inRoom) {
         versus.phase = 'lobby';
         versus.myReady = false;
+        versus.peerReady = false;
         hideOverlay();
         openRoomModal();
         return;

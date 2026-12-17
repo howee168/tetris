@@ -67,7 +67,15 @@ async function readJsonBlob(pathname) {
     const text = await new Response(res.stream).text();
     return JSON.parse(text);
   } catch (err) {
-    if (err && (err.name === 'BlobNotFoundError' || err.status === 404)) {
+    const msg = String(err && err.message ? err.message : '');
+    if (
+      err &&
+      (err.name === 'BlobNotFoundError' ||
+        err.status === 404 ||
+        err.status === 403 ||
+        msg.includes('404') ||
+        msg.includes('403'))
+    ) {
       return null;
     }
     throw err;
@@ -181,13 +189,7 @@ export async function POST(request) {
     if (action === 'create') {
       const nickname = sanitizeNickname(body?.nickname, 'Host');
       const settings = sanitizeSettings(body?.settings);
-
-      let code = generateRoomCode();
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const existing = await readJsonBlob(metaPath(code));
-        if (!existing || isExpired(existing, now)) break;
-        code = generateRoomCode();
-      }
+      const code = generateRoomCode();
 
       const meta = {
         code,

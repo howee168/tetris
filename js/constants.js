@@ -259,7 +259,7 @@
   const MAX_LOCK_MOVES = 15;
   const NEXT_QUEUE_SIZE = 5;
   const SCORE_MULTIPLIER = 2;
-  const APP_VERSION = '1.3.2';
+  const APP_VERSION = '1.3.3';
   const MAX_GARBAGE_PER_RISE = 8;
   const VERSUS_COMBO_TABLE = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5];
 

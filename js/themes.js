@@ -210,7 +210,7 @@
   function isLightColor(hex) {
     const { r, g, b } = hexToRgb(hex);
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum > 0.58;
+    return lum > 0.48;
   }
 
   function derivePiecePalette(hex) {

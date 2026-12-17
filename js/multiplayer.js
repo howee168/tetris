@@ -46,6 +46,7 @@
       this.dc = null;
       this.remoteSdpApplied = false;
       this.offerStarted = false;
+      this.peerLeftNotified = false;
 
       this.sinceIce = 0;
       this.sinceEvent = 0;
@@ -113,6 +114,7 @@
       }
       this.remoteSdpApplied = false;
       this.offerStarted = false;
+      this.peerLeftNotified = false;
       this.sinceIce = 0;
       this.sinceEvent = 0;
       this.lastBoardSeq = 0;
@@ -231,10 +233,13 @@
         this.room = res.room;
         this.onRoomUpdate(this.room, this.role);
 
-        // Check peer departure
+        // Check peer departure (emit once per disconnect)
         const peerLeft = this.role === 'host' ? this.room.guestLeft : this.room.hostLeft;
-        if (peerLeft) {
+        if (peerLeft && !this.peerLeftNotified) {
+          this.peerLeftNotified = true;
           this.onEvent({ type: 'peerLeft', data: null });
+        } else if (!peerLeft) {
+          this.peerLeftNotified = false;
         }
 
         // Host initiates WebRTC Offer as soon as a guest joins

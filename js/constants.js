@@ -259,7 +259,27 @@
   const MAX_LOCK_MOVES = 15;
   const NEXT_QUEUE_SIZE = 5;
   const SCORE_MULTIPLIER = 2;
-  const APP_VERSION = '1.2.1';
+  const APP_VERSION = '1.3.0';
+  const MAX_GARBAGE_PER_RISE = 8;
+  const VERSUS_COMBO_TABLE = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5];
+
+  const VERSUS_RULESETS = {
+    guideline: {
+      id: 'guideline',
+      name: 'Guideline Versus',
+      description: 'T-Spin, B2B, Combo attacks + Garbage Cancellation'
+    },
+    classic: {
+      id: 'classic',
+      name: 'Classic Simple',
+      description: 'Double=1, Triple=2, Tetris=4 (no cancellation)'
+    },
+    race: {
+      id: 'race',
+      name: 'No Garbage (Race)',
+      description: 'Side-by-side survival & score duel with shared pieces'
+    }
+  };
 
   const MODES = {
     marathon: {
@@ -276,6 +296,11 @@
       id: 'ultra',
       name: '2m Ultra',
       description: 'Score as many points as you can in 2 minutes!'
+    },
+    versus: {
+      id: 'versus',
+      name: '1v1 Room',
+      description: 'Private room head-to-head battle!'
     }
   };
 
@@ -296,6 +321,9 @@
     NEXT_QUEUE_SIZE,
     SCORE_MULTIPLIER,
     APP_VERSION,
+    MAX_GARBAGE_PER_RISE,
+    VERSUS_COMBO_TABLE,
+    VERSUS_RULESETS,
     MODES,
     getGravityMs
   };

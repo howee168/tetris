@@ -7,14 +7,35 @@
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
+  function createSeededRng(seed) {
+    let a = (Number(seed) || 1) >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   class TetrisEngine {
+    static createSeededRng(seed) {
+      return createSeededRng(seed);
+    }
+
     constructor(options) {
       const opts = options || {};
-      this.rng = opts.rng || Math.random;
+      this.rng = typeof opts.seed === 'number' ? createSeededRng(opts.seed) : (opts.rng || Math.random);
       this.onEvent = opts.onEvent || function () {};
       this.mode = opts.mode || 'marathon';
+      this.versusRuleset = opts.versusRuleset || 'guideline';
       this.startLevel = Math.max(1, Math.min(20, opts.startLevel || 1));
-      this.reset({ mode: this.mode, startLevel: this.startLevel });
+      this.reset({
+        mode: this.mode,
+        startLevel: this.startLevel,
+        seed: opts.seed,
+        versusRuleset: this.versusRuleset
+      });
     }
 
     createEmptyBoard() {
@@ -28,6 +49,12 @@
     reset(options) {
       const opts = options || {};
       if (opts.mode) this.mode = opts.mode;
+      if (opts.versusRuleset) this.versusRuleset = opts.versusRuleset;
+      if (typeof opts.seed === 'number') {
+        this.rng = createSeededRng(opts.seed);
+      } else if (opts.rng) {
+        this.rng = opts.rng;
+      }
       if (opts.startLevel) {
         this.startLevel = Math.max(1, Math.min(20, opts.startLevel));
       }
@@ -41,6 +68,8 @@
       this.tetrises = 0;
       this.tspins = 0;
       this.maxCombo = 0;
+      this.linesSent = 0;
+      this.incomingGarbage = [];
 
       this.combo = -1;
       this.backToBack = false;
@@ -400,7 +429,47 @@
       this.emit({ type: 'lock', piece: pieceType, cells });
 
       // Calculate scoring & labels
-      this.processScoring(count, clearedRows, tspin);
+      const result = this.processScoring(count, clearedRows, tspin);
+
+      // 1v1 Versus garbage attack, cancellation & rising
+      if (this.mode === 'versus') {
+        if (count > 0 && result) {
+          let attack = this.calculateAttack(
+            count,
+            tspin,
+            result.b2bApplied,
+            this.combo,
+            result.perfectClear
+          );
+
+          if (attack > 0 && this.versusRuleset === 'guideline' && this.incomingGarbage.length > 0) {
+            let cancelled = 0;
+            while (attack > 0 && this.incomingGarbage.length > 0) {
+              const front = this.incomingGarbage[0];
+              const take = Math.min(attack, front.lines);
+              front.lines -= take;
+              attack -= take;
+              cancelled += take;
+              if (front.lines <= 0) this.incomingGarbage.shift();
+            }
+            if (cancelled > 0) {
+              this.emit({ type: 'garbageCancelled', lines: cancelled });
+            }
+          }
+
+          if (attack > 0) {
+            this.linesSent += attack;
+            const holeCol = Math.floor(Math.random() * C.COLS);
+            this.emit({ type: 'attackSent', lines: attack, holeCol });
+          }
+        } else if (count === 0 && this.incomingGarbage.length > 0) {
+          const toppedOut = this.applyPendingGarbage();
+          if (toppedOut) {
+            this.triggerGameOver();
+            return;
+          }
+        }
+      }
 
       // Check mode completion (e.g. 40L Sprint)
       if (this.mode === 'sprint' && this.lines >= 40) {
@@ -409,6 +478,117 @@
       }
 
       this.spawnNext();
+    }
+
+    getPendingGarbageCount() {
+      let total = 0;
+      for (let i = 0; i < this.incomingGarbage.length; i++) {
+        total += this.incomingGarbage[i].lines;
+      }
+      return total;
+    }
+
+    addIncomingGarbage(lines, holeCol) {
+      if (this.mode !== 'versus' || this.versusRuleset === 'race') return;
+      const amount = Math.max(0, Math.min(20, Math.floor(Number(lines) || 0)));
+      if (amount <= 0) return;
+      const hole =
+        typeof holeCol === 'number' && holeCol >= 0 && holeCol < C.COLS
+          ? Math.floor(holeCol)
+          : Math.floor(Math.random() * C.COLS);
+      this.incomingGarbage.push({ lines: amount, holeCol: hole });
+      this.emit({ type: 'garbageReceived', lines: amount, totalPending: this.getPendingGarbageCount() });
+    }
+
+    calculateAttack(count, tspin, b2bApplied, combo, perfectClear) {
+      if (this.mode !== 'versus' || this.versusRuleset === 'race' || count <= 0) {
+        return 0;
+      }
+
+      if (this.versusRuleset === 'classic') {
+        const classicTable = [0, 0, 1, 2, 4];
+        return classicTable[count] || 0;
+      }
+
+      // Modern Guideline Versus ruleset
+      if (perfectClear) return 10;
+
+      let base = 0;
+      if (tspin === 'full') {
+        const tbl = [0, 2, 4, 6];
+        base = tbl[count] !== undefined ? tbl[count] : 6;
+      } else if (tspin === 'mini') {
+        const tbl = [0, 0, 1, 2];
+        base = tbl[count] !== undefined ? tbl[count] : 0;
+      } else {
+        const tbl = [0, 0, 1, 2, 4];
+        base = tbl[count] !== undefined ? tbl[count] : 4;
+      }
+
+      const b2bBonus = b2bApplied ? 1 : 0;
+      const comboTable = C.VERSUS_COMBO_TABLE || [0, 1, 1, 2, 2, 3, 3, 4, 4, 5];
+      const comboBonus = combo > 0 ? (comboTable[Math.min(combo, comboTable.length - 1)] || 0) : 0;
+      return base + b2bBonus + comboBonus;
+    }
+
+    applyPendingGarbage() {
+      const cap = C.MAX_GARBAGE_PER_RISE || 8;
+      let remaining = cap;
+      const rowsToAdd = [];
+
+      while (remaining > 0 && this.incomingGarbage.length > 0) {
+        const entry = this.incomingGarbage[0];
+        const take = Math.min(remaining, entry.lines);
+        for (let i = 0; i < take; i++) {
+          const row = new Array(C.COLS).fill('G');
+          row[entry.holeCol] = null;
+          rowsToAdd.push(row);
+        }
+        entry.lines -= take;
+        remaining -= take;
+        if (entry.lines <= 0) this.incomingGarbage.shift();
+      }
+
+      if (rowsToAdd.length === 0) return false;
+
+      let pushedOutTop = false;
+      for (let r = 0; r < rowsToAdd.length; r++) {
+        for (let c = 0; c < C.COLS; c++) {
+          if (this.board[r][c] !== null) {
+            pushedOutTop = true;
+            break;
+          }
+        }
+        if (pushedOutTop) break;
+      }
+
+      this.board.splice(0, rowsToAdd.length);
+      this.board.push(...rowsToAdd);
+      this.emit({ type: 'garbageRisen', lines: rowsToAdd.length });
+      return pushedOutTop;
+    }
+
+    serializeVisibleBoard() {
+      const grid = [];
+      for (let r = C.HIDDEN_ROWS; r < C.TOTAL_ROWS; r++) {
+        grid.push(this.board[r].slice());
+      }
+      if (this.active && this.state === 'playing') {
+        const cells = this.getActiveCells();
+        for (const cell of cells) {
+          const vr = cell.y - C.HIDDEN_ROWS;
+          if (vr >= 0 && vr < C.VISIBLE_ROWS && cell.x >= 0 && cell.x < C.COLS) {
+            grid[vr][cell.x] = this.active.type;
+          }
+        }
+      }
+      let out = '';
+      for (let r = 0; r < C.VISIBLE_ROWS; r++) {
+        for (let c = 0; c < C.COLS; c++) {
+          out += grid[r][c] || '.';
+        }
+      }
+      return out;
     }
 
     isBoardEmpty() {
@@ -510,6 +690,8 @@
         points: totalPoints,
         label
       });
+
+      return { count, tspin, b2bApplied, combo: this.combo, perfectClear, points: totalPoints, label };
     }
 
     triggerVictory() {

@@ -638,7 +638,104 @@
         ctx.restore();
       }
 
+      // Incoming Garbage Warning Bar (left edge in 1v1 Versus mode)
+      if (engine.mode === 'versus' && typeof engine.getPendingGarbageCount === 'function') {
+        const pending = engine.getPendingGarbageCount();
+        if (pending > 0) {
+          this.drawGarbageMeter(ctx, h, cs, pending);
+        }
+      }
+
       ctx.restore();
+    }
+
+    drawGarbageMeter(ctx, boardH, cs, pendingLines) {
+      const barW = 5;
+      const clamped = Math.min(C.VISIBLE_ROWS, pendingLines);
+      const barH = clamped * cs;
+      const y = boardH - barH;
+      const pulse = pendingLines >= 4 ? 0.78 + 0.22 * Math.sin(performance.now() * 0.014) : 0.92;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillRect(0, 0, barW, boardH);
+
+      const grad = ctx.createLinearGradient(0, y, 0, boardH);
+      grad.addColorStop(0, '#ff8800');
+      grad.addColorStop(0.5, '#ff2e4c');
+      grad.addColorStop(1, '#dc2626');
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y, barW, barH);
+      ctx.restore();
+    }
+
+    renderOpponentBoard(canvas, opponentState) {
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const cs = Math.max(11, Math.round(this.cellSize * 0.56));
+      const w = C.COLS * cs;
+      const h = C.VISIBLE_ROWS * cs;
+
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      // Background
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+      bgGrad.addColorStop(0, this.theme.boardBg);
+      bgGrad.addColorStop(1, this.theme.boardBgBottom);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle grid
+      ctx.strokeStyle = this.theme.gridStroke;
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      for (let c = 1; c < C.COLS; c++) {
+        ctx.moveTo(c * cs + 0.5, 0);
+        ctx.lineTo(c * cs + 0.5, h);
+      }
+      for (let r = 1; r < C.VISIBLE_ROWS; r++) {
+        ctx.moveTo(0, r * cs + 0.5);
+        ctx.lineTo(w, r * cs + 0.5);
+      }
+      ctx.stroke();
+
+      const grid = opponentState && typeof opponentState.grid === 'string' ? opponentState.grid : '';
+      if (grid.length === C.COLS * C.VISIBLE_ROWS) {
+        for (let r = 0; r < C.VISIBLE_ROWS; r++) {
+          for (let c = 0; c < C.COLS; c++) {
+            const ch = grid[r * C.COLS + c];
+            if (ch && ch !== '.') {
+              this.drawMino(ctx, c * cs, r * cs, cs, ch, 1, 0);
+            }
+          }
+        }
+      }
+
+      if (opponentState && opponentState.pendingGarbage > 0) {
+        this.drawGarbageMeter(ctx, h, cs, opponentState.pendingGarbage);
+      }
+
+      if (opponentState && opponentState.state === 'gameover') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 9, 19, 0.65)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.font = '900 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ff2e4c';
+        ctx.fillText('K.O.', w / 2, h / 2);
+        ctx.restore();
+      }
     }
 
     drawCenteredMiniPiece(ctx, type, boxX, boxY, boxW, boxH, miniSize, dimmed) {

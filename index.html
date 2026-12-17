@@ -19,6 +19,7 @@
         <button type="button" class="mode-btn active" data-mode="marathon">Marathon</button>
         <button type="button" class="mode-btn" data-mode="sprint">40L Sprint</button>
         <button type="button" class="mode-btn" data-mode="ultra">2m Ultra</button>
+        <button type="button" class="mode-btn" data-mode="versus">1v1 Room</button>
       </nav>
 
       <div class="toolbar-actions">
@@ -43,8 +44,8 @@
       </div>
     </header>
 
-    <!-- Main 3-Column Arcade Cabinet -->
-    <section class="arcade-stage">
+    <!-- Main Arcade Cabinet (3 columns solo, 4 columns in 1v1 Versus) -->
+    <section id="arcade-stage" class="arcade-stage">
       <!-- Left Column: Hold & Stats -->
       <aside class="side-column">
         <div class="panel-card">
@@ -105,6 +106,53 @@
           <canvas id="next-canvas"></canvas>
         </div>
       </aside>
+
+      <!-- 4th Column: Live 1v1 Opponent Panel (shown only in Versus mode) -->
+      <aside id="opponent-panel" class="side-column opponent-column hidden" aria-label="Opponent Panel">
+        <div class="panel-card opponent-card">
+          <div class="opp-header">
+            <span id="opp-name" class="opp-name">Waiting...</span>
+            <span id="conn-badge" class="conn-badge">Lobby</span>
+          </div>
+
+          <div class="match-score-bar">
+            <span id="match-score-text" class="match-score-text">0 — 0</span>
+            <span id="match-ruleset-tag" class="match-ruleset-tag">Guideline</span>
+          </div>
+
+          <div class="opp-board-wrap">
+            <canvas id="opponent-canvas"></canvas>
+            <div id="opp-emote-bubble" class="emote-bubble hidden">GG!</div>
+          </div>
+
+          <div class="opp-stats-row">
+            <div class="opp-stat">
+              <span class="stat-label">Score</span>
+              <span id="opp-score" class="opp-stat-val">0</span>
+            </div>
+            <div class="opp-stat">
+              <span class="stat-label">Sent</span>
+              <span id="opp-sent" class="opp-stat-val">0</span>
+            </div>
+            <div class="opp-stat">
+              <span class="stat-label">PPS</span>
+              <span id="opp-pps" class="opp-stat-val">0.00</span>
+            </div>
+          </div>
+
+          <div class="emote-bar" aria-label="Quick Emotes">
+            <button type="button" class="emote-btn" data-emote="GLHF!">GLHF</button>
+            <button type="button" class="emote-btn" data-emote="GG!">GG!</button>
+            <button type="button" class="emote-btn" data-emote="🔥">🔥</button>
+            <button type="button" class="emote-btn" data-emote="😱">😱</button>
+          </div>
+
+          <div class="opp-actions">
+            <button type="button" id="btn-open-lobby" class="tool-btn">Lobby</button>
+            <button type="button" id="btn-leave-room-hud" class="tool-btn">Leave</button>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <!-- Keyboard Legend -->
@@ -131,6 +179,108 @@
       <button type="button" id="touch-drop" class="touch-btn span-2">⤓ HARD DROP</button>
     </div>
   </main>
+
+  <!-- Private Room 1v1 Lobby Modal -->
+  <div id="room-modal" class="room-modal hidden" role="dialog" aria-modal="true" aria-label="1v1 Private Room">
+    <div class="room-card">
+      <div class="room-card-header">
+        <div>
+          <div class="drawer-title">1v1 Private Room</div>
+          <div id="room-modal-sub" class="drawer-sub">Create a private room or join a friend's code</div>
+        </div>
+        <button type="button" id="btn-room-modal-close" class="drawer-close" aria-label="Close Room Dialog">✕</button>
+      </div>
+
+      <!-- Entry View: Create or Join -->
+      <div id="room-entry-view" class="room-body">
+        <label class="room-field">
+          <span class="drawer-label">Your Nickname</span>
+          <input type="text" id="room-nickname-input" class="preset-input" placeholder="Player" maxlength="18" />
+        </label>
+
+        <button type="button" id="btn-create-room" class="drawer-btn primary full-width">Create Private Room</button>
+
+        <div class="room-divider"><span>OR JOIN WITH CODE</span></div>
+
+        <div class="join-row">
+          <input type="text" id="room-code-input" class="preset-input code-input" placeholder="K7M9XP" maxlength="6" autocomplete="off" />
+          <button type="button" id="btn-join-room" class="drawer-btn secondary">Join Room</button>
+        </div>
+
+        <div id="room-error" class="room-error hidden"></div>
+      </div>
+
+      <!-- Lobby View: Waiting, Settings, Ready Up -->
+      <div id="room-lobby-view" class="room-body hidden">
+        <div class="invite-banner">
+          <div>
+            <div class="drawer-label">Room Code</div>
+            <div id="lobby-room-code" class="room-code-display">------</div>
+          </div>
+          <div class="invite-actions">
+            <span id="lobby-conn-status" class="conn-badge">Waiting...</span>
+            <button type="button" id="btn-copy-invite" class="tool-btn accent-action">Copy Invite Link</button>
+          </div>
+        </div>
+
+        <div class="players-grid">
+          <div class="player-slot">
+            <div class="drawer-label">Host</div>
+            <div id="lobby-host-name" class="player-slot-name">Host</div>
+            <div id="lobby-host-ready" class="ready-pill">Not Ready</div>
+          </div>
+          <div class="player-slot">
+            <div class="drawer-label">Challenger</div>
+            <div id="lobby-guest-name" class="player-slot-name muted">Waiting for friend...</div>
+            <div id="lobby-guest-ready" class="ready-pill">Empty</div>
+          </div>
+        </div>
+
+        <div class="lobby-settings-grid">
+          <label class="room-field">
+            <span class="drawer-label">Ruleset</span>
+            <select id="room-ruleset-select" class="level-select full-select">
+              <option value="guideline">Guideline Versus</option>
+              <option value="classic">Classic Simple</option>
+              <option value="race">No Garbage (Race)</option>
+            </select>
+          </label>
+          <label class="room-field">
+            <span class="drawer-label">Match</span>
+            <select id="room-bestof-select" class="level-select full-select">
+              <option value="1">First to 1</option>
+              <option value="3" selected>Best of 3</option>
+              <option value="5">Best of 5</option>
+            </select>
+          </label>
+          <label class="room-field">
+            <span class="drawer-label">Start Lv</span>
+            <select id="room-level-select" class="level-select full-select">
+              <option value="1" selected>1</option>
+              <option value="3">3</option>
+              <option value="5">5</option>
+              <option value="8">8</option>
+              <option value="10">10</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="lobby-emote-feed" class="lobby-emote-feed hidden"></div>
+
+        <div class="emote-bar" aria-label="Lobby Emotes">
+          <button type="button" class="emote-btn" data-emote="GLHF!">GLHF</button>
+          <button type="button" class="emote-btn" data-emote="GG!">GG!</button>
+          <button type="button" class="emote-btn" data-emote="🔥">🔥</button>
+          <button type="button" class="emote-btn" data-emote="😱">😱</button>
+        </div>
+
+        <div class="lobby-footer">
+          <button type="button" id="btn-room-ready" class="drawer-btn primary" disabled>Waiting for Opponent</button>
+          <button type="button" id="btn-room-leave" class="drawer-btn secondary">Leave Room</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Live Slide-Over Theme Customizer Drawer -->
   <aside id="theme-drawer" class="theme-drawer hidden" aria-label="Theme Customizer">
@@ -184,6 +334,7 @@
   <script src="js/audio.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/renderer.js"></script>
+  <script src="js/multiplayer.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
